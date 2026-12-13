@@ -59,10 +59,26 @@ test("browser fetch sends the request from the page and rebuilds the response", 
 
 test("a refused call reloads the page once and retries", async () => {
   const { page, requests, reloads } = fakePage([json({}, 403), json({ data: {} })]);
-  const res = await createBrowserFetch({ page: async () => page, minIntervalMs: 0 })("https://api/", {});
+  const res = await createBrowserFetch({ page: async () => page, minIntervalMs: 0 })("https://api/", {
+    method: "POST", body: JSON.stringify({ query: "query Stores { stores { name } }" }),
+  });
   assert.equal(res.status, 200);
   assert.equal(requests.length, 2);
   assert.equal(reloads(), 1);
+});
+
+test("a lost response never resends list mutations or unidentified POST bodies", async () => {
+  for (const body of [
+    JSON.stringify({ query: "mutation RemoteCreateUserList { createShoppingList { id } }" }),
+    JSON.stringify({ query: "mutation RemoteAddToShoppingList { createShoppingListItem { id } }" }),
+    "invalid",
+  ]) {
+    const { page, requests, reloads } = fakePage([{ ok: false, error: "Failed to fetch" }, json({ data: {} })]);
+    const fetchImpl = createBrowserFetch({ page: async () => page, minIntervalMs: 0 });
+    await assert.rejects(fetchImpl("https://api/", { method: "POST", body }), SKaupatError);
+    assert.equal(requests.length, 1);
+    assert.equal(reloads(), 0);
+  }
 });
 
 test("refused twice ends as blocked", async () => {

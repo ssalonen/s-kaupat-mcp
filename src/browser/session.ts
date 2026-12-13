@@ -182,13 +182,13 @@ export class BrowserSession {
     });
     try {
       const page = context.pages()[0] ?? (await context.newPage());
+      // Let the page finish initial navigation before minimising on macOS.
+      await page.goto(this.startUrl, { waitUntil: "domcontentloaded" });
       // Edge does not always honour --start-minimized (for example when it restores the profile's last
       // window), so the window is also minimised through the browser's own window controls.
       await minimize(context, page);
-      // Off the taskbar too: the user never needs this window (the login and their own pages open
-      // in separate windows). Runs alongside the page load; on failure the button just stays.
+      // The login and the user's own pages open in separate windows.
       if (this.options.hideFromTaskbar ?? true) void (this.options.hideWindow ?? hideFromTaskbar)(this.options.profileDir);
-      await page.goto(this.startUrl, { waitUntil: "domcontentloaded" });
       // Edge may open its own start tab or restore old ones, sometimes only after the window is up
       // (seen live 2026-10-08: a leftover about:blank tab); one S-kaupat tab is all the window needs.
       for (const other of context.pages()) if (other !== page) await other.close().catch(() => {});

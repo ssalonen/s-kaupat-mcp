@@ -245,7 +245,7 @@ Every tool sends its own GraphQL query text to `api.s-kaupat.fi`; no persisted-q
 
 - The window opens on the first S-kaupat call and closes itself after 3 minutes without calls. Closing it by hand is fine; the next call opens it again.
 - It uses the same profile as the login window (`%LOCALAPPDATA%\s-kaupat-mcp\login-browser` on Windows), so treat that folder like a password. While the login window is open, other tools answer `login_in_progress`.
-- Calls go one at a time, at least half a second apart. If S-kaupat refuses a call, the page is reloaded once and the call retried once; after that the tool answers `blocked`.
+- Calls go one at a time, at least half a second apart. The browser may reload once for a refused read. If the response to a shopping list write is lost, the browser transport does not resend it. Check the list before trying again.
 - Only one copy of the server can have the window open at a time. A second app running its own copy gets `browser_busy` until the first one's window closes.
 - `SKAUPAT_TRANSPORT=direct` sends plain HTTP requests instead (faster, no window), in case S-kaupat accepts them again.
 

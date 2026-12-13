@@ -31,9 +31,9 @@ const BROWSER_OWNED_HEADERS = new Set(["origin", "referer", "user-agent", "cooki
  * fetchImpl option of HttpSKaupatClient and HttpAuthApi; nothing else in the
  * client changes.
  *
- * Calls go one at a time with a minimum gap. When S-kaupat refuses a call
- * (403/429 or a blocked request), the page is reloaded once and the call
- * retried once, as the site may need to settle its own check.
+ * Calls go one at a time with a minimum gap. When S-kaupat refuses
+ * a read, the page can be reloaded once. A failed response to a mutation
+ * may mean the write already happened, so never send it a second time.
  */
 export function createBrowserFetch(options: BrowserFetchOptions): typeof fetch {
   const minIntervalMs = options.minIntervalMs ?? 500;
@@ -53,7 +53,7 @@ export function createBrowserFetch(options: BrowserFetchOptions): typeof fetch {
 
   const run = async (request: InPageRequest): Promise<Response> => {
     let result = await send(request);
-    if (refused(result)) {
+    if (refused(result) && isRead(request)) {
       log.warn("S-kaupat refused a request from the page; reloading once", { detail: describe(result) });
       await withTimeout((await options.page()).reload(), timeoutMs).catch(() => {});
       result = await send(request);
@@ -97,6 +97,18 @@ const OFFLINE = "offline";
 
 function refused(result: InPageResult): boolean {
   return result.ok ? result.status === 403 || result.status === 429 : !/timed out/i.test(result.error) && result.error !== OFFLINE;
+}
+
+// Only the server's own single-operation GraphQL documents reach this transport.
+function isRead(request: InPageRequest): boolean {
+  if (request.method === "GET" || request.method === "HEAD") return true;
+  if (request.method !== "POST" || !request.body) return false;
+  try {
+    const query = JSON.parse(request.body)?.query;
+    return typeof query === "string" && /^\s*query\b/.test(query) && !/\bmutation\b/.test(query);
+  } catch {
+    return false;
+  }
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {

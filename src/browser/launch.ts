@@ -78,7 +78,11 @@ export function browserArgs({ profileDir, headless, minimized }: LaunchOptions):
     // only ever hold the S-kaupat login.
     "--disable-features=msImplicitSignin",
     ...(headless ? ["--headless", "--no-sandbox"] : []),
-    ...(minimized && !headless ? ["--start-minimized"] : []),
+    // macOS may suspend a minimised tab while a long grocery list is in
+    // progress. Keep the dedicated API renderer responsive between requests.
+    ...(minimized && !headless && process.platform === "darwin"
+      ? ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"]
+      : minimized && !headless ? ["--start-minimized"] : []),
     "about:blank",
   ];
 }
