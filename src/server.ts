@@ -50,7 +50,7 @@ export interface ServerOptions {
   orders?: OrderStore;
   /** Reviews awaiting the user's Order press. Pass the same one to every server of an app. Defaults to this server only. */
   reviews?: OrderReviews;
-  /** false turns place_order off. Default true. */
+  /** false omits checkout, payment and order tools. Default true. */
   ordering?: boolean;
 }
 
@@ -67,22 +67,34 @@ const SITE_URL = "https://www.s-kaupat.fi/";
 /** How far ahead times are shown and can be chosen (S-kaupat's own calendar shows about two weeks). */
 const BOOKING_WINDOW_DAYS = 28;
 
-/** Read by MCP clients that pass server instructions to the model. */
-export const SERVER_INSTRUCTIONS = [
+const commonInstructions = [
   "S-kaupat (Finnish grocery store) tools. Typical flow:",
   "1. Call get_setup_status first. If nextStep is choose_store, help the user pick a store with search_stores and select_store.",
   "2. Search with search_products (queries in Finnish work best, e.g. 'maito', 'ruisleipä') or browse with list_categories and browse_category.",
   "3. Shopping lists need a login. If a call fails with error.action log_in, ask the user to log in; call start_login only when the user agrees, never on your own.",
   "4. Put products on a list with create_shopping_list or add_to_shopping_list and tell the user what each result says (added, missing with reason, warnings).",
   "5. Optionally let the user pick a pickup time: find_address (their street address) and get_delivery_options with its location (or with just the store), then get_delivery_slots (a calendar with prices), then select_delivery. check_basket then checks a list against that day. Times fill up, so always show fresh slots. Pikatoimitus (express) works the same way: an expressStores entry's areaId goes to get_delivery_slots.",
-  "6. Order in the app: get_checkout_options (payment methods, saved cards, packaging, contact details), then review_order and show its summary and total. Call place_order with review_order's confirmationCode only after the user explicitly says yes to that summary. Card payment opens the payment provider's page in this server's window; get_order then shows when it is paid. Never place again after order_uncertain: check get_orders first. get_orders lists the account's orders, also those made on the site; get_order_items gives a past order's products to order again.",
-  "7. Or the user finishes on the S-kaupat site: open the list, press 'Lisää kaikki ostoskoriin' (nextStep says exactly what to pick), check out. open_site opens S-kaupat in this server's own window, where the user is already logged in.",
-  "log_out forgets the login on this device; call it only when the user asks (log out or switch account).",
-  "Every error has code, action, retryable and userMessage {fi, en}; show userMessage to the user in their language and follow action.",
-].join("\n");
+];
+
+function serverInstructions(checkout: boolean): string {
+  const steps = [...commonInstructions];
+  if (checkout) {
+    steps.push("6. Order in the app: get_checkout_options (payment methods, saved cards, packaging, contact details), then review_order and show its summary and total. Call place_order with review_order's confirmationCode only after the user explicitly says yes to that summary. Card payment opens the payment provider's page in this server's window. get_order then shows when it is paid. Never place again after order_uncertain. Check get_orders first. get_orders lists the account's orders, including orders made on the site. get_order_items gives a past order's products to order again.");
+  }
+  steps.push(
+    (checkout ? "7. Or the" : "6. The") + " user finishes on the S-kaupat site. Open the list, press 'Lisää kaikki ostoskoriin' and check out. open_site opens S-kaupat in this server's own window.",
+    "log_out forgets the login on this device. Call it only when the user asks (log out or switch account).",
+    "Every error has code, action, retryable and userMessage {fi, en}. Show userMessage to the user in their language and follow action.",
+  );
+  return steps.join("\n");
+}
+
+/** Instructions for the default full set of tools. */
+export const SERVER_INSTRUCTIONS = serverInstructions(true);
 
 export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: ServerOptions = {}): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+  const checkout = options.ordering === false ? undefined : options.checkout;
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions(!!checkout) });
   const selection = options.selection ?? new MemoryStoreSelection();
   const reviews = options.reviews ?? new OrderReviews();
   const now = options.now ?? (() => new Date());
@@ -325,7 +337,7 @@ export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: 
       title: "Log out of S-kaupat on this device",
       description:
         "Forgets the S-kaupat login on this device, for a 'Log out' or 'Switch account' button: the saved login, " +
-        "the session in this server's own browser, and the orders remembered for pay_order and cancel_order. The " +
+        "the session in this server's own browser, and any locally remembered order credentials. The " +
         "next start_login asks for the account again. Shopping lists and orders stay on the S-kaupat account. Call " +
         "it only when the user asks. Other apps using the same login on this device are logged out too.",
       inputSchema: {},
@@ -715,7 +727,7 @@ export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: 
         "homeDeliveryOptions, the stores delivering there; and expressStores, stores that deliver within about an " +
         "hour. Each option, express stores included, has an areaId for get_delivery_slots; pickup and home " +
         "delivery options also have nextSlot, so the app can show 'next free: tomorrow 10–12' at once. All methods " +
-        "can be chosen and ordered in the app (siteOnlyMethods is kept empty for older apps).",
+        "can be chosen in the app (siteOnlyMethods is kept empty for older apps).",
       inputSchema: {
         storeId,
         location: z
@@ -840,8 +852,8 @@ export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: 
       description:
         "Save the time the user picked (areaId and slotId from get_delivery_slots), after checking it is still " +
         "free. It is remembered like the store choice, check_basket checks lists against that day, and the " +
-        "finishing instructions say exactly what to pick on the site. It does not reserve the time on S-kaupat: " +
-        "place_order does that when the user orders in the app (or the user confirms it on the site). Fails with " +
+        "finishing instructions say exactly what to pick on the site. It does not reserve the time on S-kaupat. " +
+        "The time is reserved at checkout. Fails with " +
         "slot_unavailable if it was taken meanwhile.",
       inputSchema: {
         areaId: z.string().min(1).describe("areaId from get_delivery_options."),
@@ -1024,11 +1036,11 @@ export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: 
       }),
   );
 
-  if (options.checkout) {
+  if (checkout) {
     registerCheckoutTools(server, {
       client,
       auth,
-      checkout: options.checkout,
+      checkout,
       orders: options.orders ?? new MemoryOrderStore(),
       reviews,
       selection,
@@ -1039,7 +1051,6 @@ export function createServer(client: SKaupatClient, auth: SKaupatAuth, options: 
       deliveryView: (d) => deliveryView(d, now()),
       storeName: storeNameFor,
       openWindow: options.site ? (url) => options.site!.open(url) : undefined,
-      orderingEnabled: options.ordering ?? true,
       now,
       run,
     });

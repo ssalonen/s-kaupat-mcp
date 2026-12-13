@@ -318,10 +318,26 @@ test("HTTP adapter: an earlier order's products leave out packaging and fees", a
   ]);
 });
 
-test("place_order can be turned off", async () => {
-  const { mcp } = await connect({ ordering: false });
-  const res = await call(mcp, "place_order", { items: ITEMS, payment: { method: "card" }, confirmationCode: "x" });
-  assert.equal(res.data.error.code, "orders_disabled");
+test("ordering off omits checkout, payments and order history while preserving shopping lists", async () => {
+  const { mcp, checkout } = await connect({ ordering: false });
+  const disabled = [
+    "get_checkout_options", "review_order", "place_order", "pay_order", "confirm_payment",
+    "get_order", "get_order_items", "get_orders", "cancel_order",
+  ];
+  const { tools } = await mcp.listTools();
+  const names = tools.map((tool) => tool.name);
+  for (const name of disabled) {
+    assert.ok(!names.includes(name), name);
+    assert.ok(!mcp.getInstructions()?.includes(name), name);
+    const result = await mcp.callTool({ name, arguments: {} });
+    assert.equal(result.isError, true, name);
+    assert.match(JSON.stringify(result.content), /not found/i);
+  }
+  assert.ok(names.includes("search_products"));
+  const list = await call(mcp, "create_shopping_list", { name: "Viikko", items: ITEMS });
+  assert.equal(list.isError, false);
+  assert.equal(list.data.summary.added, ITEMS.length);
+  assert.deepEqual(checkout.calls, []);
 });
 
 function fakeApi(answers: Record<string, GraphQLBody>, seen: { op: string; vars: any; opts: any }[] = []) {

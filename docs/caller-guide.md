@@ -144,7 +144,7 @@ Rules that keep the user safe:
 - Never call `place_order` without the user pressing an order button after seeing the summary.
 - After `order_uncertain` (the answer was lost, so the order may or may not exist), never place again: call `get_orders` (all the account's orders) and look for it first.
 - `unpaid_orders` means S-kaupat refuses new orders while an earlier one is unpaid; `unpaidOrders` lists them with a payment link.
-- An app that does not want ordering at all sets `ordering: false` (or `SKAUPAT_ORDERING=false`); `place_order` then answers `orders_disabled`.
+- Set `ordering: false` (or `SKAUPAT_ORDERING=false`) for a shopping list app. The MCP server omits checkout, payment, order history and cancellation tools. Clients should use the current MCP tool list to detect availability. A call to an omitted tool returns an unknown tool error.
 - The order's own access token is kept in the server's data folder (`orders.json`, readable by the user only) and is never returned or logged.
 
 ## 6. Errors

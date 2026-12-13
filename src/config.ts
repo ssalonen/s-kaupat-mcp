@@ -51,7 +51,7 @@ export interface SKaupatConfig {
   httpHost: string;
   /** Key every HTTP request must send as "Authorization: Bearer <key>". Required with httpPort. */
   accessKey: string | null;
-  /** Whether place_order may place orders. An app that only wants lists and prices can turn it off. */
+  /** Expose checkout, payment and order tools. Turn off for shopping list apps. */
   ordering: boolean;
 }
 

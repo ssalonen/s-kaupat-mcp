@@ -180,8 +180,11 @@ To update, install the newer `.mcpb` file the same way. To remove, use the exten
 
 Requires Node.js 20 or newer.
 
+Ruokaviikko uses the regular Node build. Only the optional Claude Desktop extension needs `scripts/extension-tools`, which has a separate lockfile. Its packager `@anthropic-ai/mcpb` 2.1.2 requires Zod 3, affected by [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Only package trusted project files. Check this toolchain separately with `npm audit --prefix scripts/extension-tools`. Its dependencies are excluded from the extension and the regular server build.
+
 ```bash
-npm install
+npm ci --ignore-scripts
+npm ci --prefix scripts/extension-tools --ignore-scripts
 npm run pack:extension
 ```
 
@@ -248,7 +251,7 @@ Every tool sends its own GraphQL query text to `api.s-kaupat.fi`; no persisted-q
 
 If S-kaupat changes its API, a rejected query comes back as `upstream_error`, and the server logs S-kaupat's explanation (which names the changed field) to stderr.
 
-The S-kaupat API is unofficial and undocumented. Use this with your own account for your own shopping; the server places an order only through `place_order`, after the app has shown `review_order`'s summary and the user said yes. `ordering: false` turns ordering off.
+The S-kaupat API is unofficial and undocumented. Use this with your own account for your own shopping. Set `ordering: false` or `SKAUPAT_ORDERING=false` to omit checkout, payment, order history and cancellation tools. Users can still review a shopping list and finish on the S-kaupat site. With ordering enabled (the default), the server places an order only through `place_order`, after the app has shown `review_order`'s summary and the user said yes.
 
 ## Host transport
 

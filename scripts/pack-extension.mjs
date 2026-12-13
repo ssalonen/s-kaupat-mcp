@@ -1,11 +1,13 @@
 // Builds the one-click Claude Desktop extension: s-kaupat-<version>.mcpb in the repo root.
 // Usage: npm run pack:extension
-import { execSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, execSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const mcpb = join(root, "scripts", "extension-tools", "node_modules", "@anthropic-ai", "mcpb", "dist", "cli", "cli.js");
+if (!existsSync(mcpb)) throw new Error("Run npm ci --prefix scripts/extension-tools --ignore-scripts before packaging the extension.");
 const stage = join(root, "build", "extension");
 const run = (cmd, cwd = root, env = process.env) => execSync(cmd, { cwd, stdio: "inherit", env });
 // Under `npm run`, the outer npm passes its settings down as npm_config_* variables. npm 11 then refused the
@@ -32,6 +34,6 @@ cpSync(join(root, "dist"), join(stage, "dist"), {
 run("npm ci --omit=dev --ignore-scripts --no-audit --no-fund", stage, cleanEnv);
 
 const output = join(root, `s-kaupat-${pkg.version}.mcpb`);
-run(`npx mcpb validate "${join(stage, "manifest.json")}"`);
-run(`npx mcpb pack "${stage}" "${output}"`);
+execFileSync(process.execPath, [mcpb, "validate", join(stage, "manifest.json")], { stdio: "inherit" });
+execFileSync(process.execPath, [mcpb, "pack", stage, output], { stdio: "inherit" });
 console.log(`\nBuilt ${output}. Double-click it (or drag it into Claude Desktop → Settings → Extensions) to install.`);

@@ -43,6 +43,7 @@ jobs:
         run: test "v$(node -p "require('./package.json').version")" = "$RELEASE_TAG"
       - run: npm test
       - run: npm run build:standalone
+      - run: npm ci --prefix scripts/extension-tools --ignore-scripts
       - run: npm run pack:extension
       - run: npm pack --pack-destination build
       - run: node scripts/export-tools.mjs

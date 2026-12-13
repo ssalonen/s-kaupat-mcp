@@ -4,6 +4,15 @@ import { findLogin, type CapturedLogin } from "./find-login.js";
 
 export { findLogin, type CapturedLogin };
 
+export function isLoginPage(url: string, origin: string): boolean {
+  try {
+    const page = new URL(url);
+    return (page.protocol === "https:" || page.protocol === "http:") && page.origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The server's own small S-kaupat login window. It runs in a browser profile
  * that belongs to this server (never the user's everyday browser profile), so
@@ -65,8 +74,11 @@ export class BrowserLoginWindow implements LoginWindow {
       const pollMs = this.options.pollMs ?? 1000;
       while (!closed) {
         for (const p of context.pages()) {
-          if (!p.url().startsWith(origin)) continue;
-          const entries = await p.evaluate(() => Object.entries(window.localStorage)).catch(() => []);
+          if (!isLoginPage(p.url(), origin)) continue;
+          // A redirect can occur between checking the tab and reading its storage.
+          const entries = await p.evaluate((expected) =>
+            location.origin === expected ? Object.entries(window.localStorage) : [], origin,
+          ).catch(() => []);
           const login = findLogin(entries);
           if (login && !staleRefreshTokens.includes(login.refreshToken)) return { status: "logged_in", login };
         }

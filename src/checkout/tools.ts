@@ -48,8 +48,6 @@ export interface CheckoutContext {
   storeName(storeId: string): string | null;
   /** Opens a page in the server's own visible browser window; undefined without one (demo, other transports). */
   openWindow?: (url: string) => Promise<void>;
-  /** false turns place_order off (the caller app's choice). */
-  orderingEnabled: boolean;
   now(): Date;
   run(tool: string, fn: () => Promise<object>): Promise<CallToolResult>;
 }
@@ -395,7 +393,6 @@ export function registerCheckoutTools(server: McpServer, ctx: CheckoutContext): 
     },
     async ({ confirmationCode, paymentPage, ...input }) =>
       ctx.run("place_order", async () => {
-        if (!ctx.orderingEnabled) throw new SKaupatError("orders_disabled", "place_order is turned off in this server's settings.");
         // Used up at once, before any await: a double-pressed Order button must not place two orders.
         const review = reviews.take(confirmationCode);
         if (!review || review.until < ctx.now().getTime()) {

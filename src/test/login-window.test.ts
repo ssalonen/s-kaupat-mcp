@@ -7,7 +7,17 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BrowserLoginWindow } from "../auth/login-window.js";
+import { BrowserLoginWindow, isLoginPage } from "../auth/login-window.js";
+
+test("login storage is restricted to the exact configured origin", () => {
+  const origin = "https://shop.example";
+  assert.ok(isLoginPage("https://shop.example:443/account", origin));
+  assert.ok(!isLoginPage("https://shop.example.invalid/account", origin));
+  assert.ok(!isLoginPage("https://shop.example:9000/", origin));
+  assert.ok(!isLoginPage("http://shop.example/", origin));
+  assert.ok(!isLoginPage("about:blank", origin));
+  assert.ok(!isLoginPage("", origin));
+});
 
 /**
  * Drives the real login window headless against a local stand-in for the
